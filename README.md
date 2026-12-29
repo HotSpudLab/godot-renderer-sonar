@@ -10,6 +10,8 @@ Press **F2** to save a screenshot and rendering settings in one folder. Use thes
 
 The F2 feature is on the `main` branch. The v0.1.2 release does not include it.
 
+> **Using snapshots from 0.2.0?** With HDR 2D enabled, Forward+ and Mobile PNGs can look darker than the game. The light summary omits area lights. Before sharing, check for internal node paths in the JSON. See [how to read affected captures](docs/snapshot.md#captures-from-020).
+
 ![The SONAR Ready notice appears in the game. Press F2 to capture the view.](screenshots/store/01-ready.png)
 
 | [Snapshot files](screenshots/store/02-folder.png) | [Settings in Markdown and JSON](screenshots/store/03-settings.png) |
@@ -61,6 +63,8 @@ AI assisted with code, documentation, illustrations and verification under human
 **F2**でスクリーンショットと描画設定を同じフォルダに保存します。レンダラーやプロジェクト設定による表示の違いを調べる際に利用できます。
 
 F2撮影機能は `main` ブランチにあります。リリース版の v0.1.2 には含まれていません。
+
+> **0.2.0で撮影した方へ**　HDR 2Dが有効なForward+・Mobileでは、PNGが画面より暗くなることがあります。概要には面光源が載りません。共有前にJSONに内部ノードのパスが含まれていないか確認してください。[該当する記録の読み方](docs/snapshot.md#020-ja)
 
 ## 導入と撮影
 

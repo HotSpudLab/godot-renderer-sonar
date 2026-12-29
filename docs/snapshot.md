@@ -2,6 +2,15 @@
 
 Godotエディタから実行中のゲームで **F2** を押すと、画面と描画設定を同じフォルダに保存します。レンダラーやプロジェクト設定を変えて比較する場合は、各条件で同じ場面を撮影し、画像と設定値を見比べてください。
 
+<a id="020-ja"></a>
+## 0.2.0で撮影した記録
+
+`settings.json` の `sonar` が `0.2.0` の場合、次の点に注意してください。
+
+- `viewport.use_hdr_2d` が `true` で `renderer` が `forward_plus` または `mobile` なら、PNGが画面より暗い可能性があります。画像の明暗差だけでレンダラーの違いを判断できません。
+- 概要に面光源の行がありません。JSONの `lights.same_world` で `AreaLight3D` を確認してください。内部ノードのライトもパスや設定が記録されることがあるので、共有前に確認してください。
+- `editor_only` と距離フェードの設定が記録されません。ツリー上で表示状態が同じでも、照明の見え方は変わり得ます。
+
 ## 導入
 
 1. 対象の `project.godot` の隣に `addons` がなければ作成します。リポジトリまたは配布ZIPの `addons` 内から `renderer_sonar` フォルダだけをそこにコピーします。隠しファイルを含め、`local/.gdignore` と `local/.gitignore` を残してください。
@@ -50,3 +59,11 @@ Open `summary.md`, `screenshot.png` and `settings.json` together. Settings are s
 Light counts include hidden nodes and cannot establish which lights affected the image. Materials, shader parameters and Light2D are outside the scope.
 
 Before distributing, stop the game, unregister the Autoload and remove only `addons/renderer_sonar`. Keep the parent `addons` folder. Exported games skip observation but may still contain the script. Existing snapshots remain outside the project.
+
+## Captures from 0.2.0
+
+If `sonar` in `settings.json` is `0.2.0`, keep these limits in mind.
+
+- If `viewport.use_hdr_2d` is `true` and `renderer` is `forward_plus` or `mobile`, the PNG may look darker than the game. A brightness difference between PNGs alone is unreliable evidence of a renderer difference.
+- The summary omits area lights. Check `lights.same_world` for `AreaLight3D`. Review the JSON before sharing because it can include paths and settings of lights on internal nodes.
+- The capture omits `editor_only` and distance fade settings. Lights with identical tree visibility can still affect the scene differently.

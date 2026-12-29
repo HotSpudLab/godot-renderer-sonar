@@ -2,6 +2,17 @@
 
 Godot 4.8 stable (`6b1d9928d`), Windows 10, NVIDIA GeForce RTX 2060 (621.01). Forward+ and Mobile used D3D12; Compatibility used OpenGL. The desktop observation scene was tested at 1280 × 720, and the independent depth probe at 640 × 360. These tests describe the stated configurations.
 
+## Snapshot checks for 0.2.1
+
+These checks used Godot 4.8 stable on Windows with an RTX 2060. They used simulated F2 input. The add-on does not measure screen pixels or compare renders at runtime.
+
+| Check | Observation and limits |
+| --- | --- |
+| SDR capture | With HDR 2D enabled in 0.2.0, a grey patch measured 55 in the PNG and 127 on screen for Forward+ and Mobile on Vulkan and D3D12. The 0.2.1 capture path was checked on those four combinations plus Compatibility on OpenGL. |
+| Colour and alpha | Each combination covered HDR 2D on and off, transparent backgrounds and runtime toggles. In 30 static captures, the seven sample locations per capture differed from the SDR screen by at most one 8-bit step per RGB channel. Alpha was checked against the viewport image. The test covers selected points, not exact synchronization, HDR display output or compositing by other viewers. |
+| Timing and saving | Each of three renderers produced three captures with unverified timing and one deliberately changed scene marked indeterminate. A simulated PNG write failure kept the captured dimensions and set `png_saved` to false. An absent image produced null dimensions. |
+| Light and node scope | The tests checked area light counts, tree visibility, editor-only and distance fade settings, shared and separate worlds, and exclusion of internal branches including current scene and camera references. Lights contributing to individual pixels were not determined. |
+
 ## Observation scene (0.1.1)
 
 The redesigned observation platform ran successfully under Forward+, Mobile and Compatibility with identical project settings and 3D MSAA 4x at 1280 × 720. See the [three-renderer comparison](../screenshots/redesign/comparison_3renderers.png) and [retest runtime evidence](evidence/S48-B3/runtime.log). All seven labels and actual renderer/driver displays appeared. The forward renderer's viewport was checked at three window sizes (1280 × 720, 960 × 540, 1024 × 768); each retained the same logical 1280 × 720 viewport and pixel-identical render.
@@ -13,7 +24,7 @@ The redesigned observation platform ran successfully under Forward+, Mobile and 
 | 3 Depth | Compatibility renderer-branch OFF turns the water nearly white; ON restores the original water and local foam exactly. Forward+ and Mobile basin pixels do not change during this toggle. All three use reverse Z. See the separate compositor probe for another depth access path. |
 | 4 Colour | A neutral-tint control changes the tinted sphere on all renderers. Lighting and fog also contribute to the scene. Duplicate conversion or rounding mechanisms have not been established. |
 | 5 Fog and ambient | Fog-off and ambient-off change the selected pillar region in all three. Sky and volumetric fog are not part of this sample. |
-| 6 Vertex colour and lights | The safe pow gradient rendered in all three; disabling the direct light changes it. The intentionally unsafe optional pow toggle stayed OFF. Undefined pow and light-count limits were not tested. |
+| 6 Vertex colour and lights | The safe pow gradient rendered in all three. In the 1280 × 720 standalone images the panel at x=825–924, y=390–449 had mean 8-bit RGB (116, 122, 128) in Forward+, (113, 119, 125) in Mobile and (75, 94, 100) in Compatibility. This panel uses a custom shader. Disabling direct light also changes its appearance. The unsafe pow toggle stayed OFF. Undefined pow and light-count limits were not tested. |
 | 7 Shadows | Directional shadow-off controls show a visible contribution across all three. Individual split, PCSS, atlas and contact-shadow mechanisms were not independently isolated. |
 
 The earlier sample and all revised controls preserve the same diagnostic scope. The 0.1.1 scene changes improve legibility; the diagnostic shaders are unchanged. The selected compositor regression below confirms that the main scene scaling does not alter the separate probe's 640 × 360 render. The included runtime log records the actual measured regions, numeric differences, and the known environment and Mobile availability warnings.

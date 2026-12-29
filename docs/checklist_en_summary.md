@@ -33,7 +33,8 @@ Scope: editor visual differences only. Performance, export, consoles and real-de
    - Volumetric fog blending changed in 4.6 (Forward+ only). In 4.8, fog also affects sky reflections.
 
 6. **Vertex colour and lights**
-   - Vertex colour and shadowed lights can look brighter on Compatibility. Hiding lights helps isolate whether it is lighting treatment.
+   - In the included comparison, the vertex-colour panel looks darker on Compatibility and the lit floor looks brighter. The direction can vary by scene. Hide the lights to see which differences persist and which change.
+   - For standard materials, check the input colour space and [`vertex_color_is_srgb`](https://docs.godotengine.org/en/4.8/classes/class_basematerial3d.html#class-basematerial3d-property-vertex-color-is-srgb). Its conversion only applies in Forward+ and Mobile. The sample panel uses a custom shader, so trace how it maps `COLOR` to `ALBEDO` and `EMISSION`.
    - For a non-integer exponent, `pow()` with a negative base has an undefined result (which can include NaN). HDR + glow can spread the artefact, and lower-precision buffers may mask it. Clamp with `max(..., 0.0)`.
    - Light count limits differ per renderer.
 

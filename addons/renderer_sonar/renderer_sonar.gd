@@ -1,7 +1,7 @@
 extends Node
 ## Renderer Sonar for Godot 4.8. Register this file as an Autoload.
 const CAPTURE_KEY := KEY_F2
-const VERSION := "0.2.0"
+const VERSION := "0.2.1"
 const ICON := '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><g transform="translate(19.799 6.665) rotate(8) scale(1.125)"><rect width="92" height="90" rx="15" fill="#102F42" stroke="#92F1D1" stroke-width="5.867"/><rect x="6.67" y="18" width="78.66" height="65.33" rx="10" fill="#FFFBEA"/><circle cx="15" cy="10" r="3.65" fill="#92F1D1"/><circle cx="28" cy="10" r="3.65" fill="#92F1D1"/><g transform="translate(46 50.66) scale(0.94)"><circle cx="0" cy="0" r="30" fill="#B28AFF"/><path fill="#4718AD" d="M-24 18Q16 31 24 -18A30 30 0 0 1 -24 18Z"/><circle cx="-11" cy="-12" r="6.3" fill="#fff"/><circle cx="20" cy="-10" r="1.5" fill="#4718AD"/><circle cx="14" cy="-4" r="1.5" fill="#4718AD"/><circle cx="20" cy="-2" r="2.5" fill="#4718AD"/><circle cx="13" cy="4" r="2.5" fill="#4718AD"/><circle cx="6" cy="10" r="2.6" fill="#4718AD"/><circle cx="-2" cy="14" r="2.8" fill="#4718AD"/><circle cx="-10" cy="15" r="2.7" fill="#4718AD"/><circle cx="-18" cy="15" r="1.7" fill="#4718AD"/><circle cx="-6" cy="8" r="1.25" fill="#4718AD"/><circle cx="3" cy="4" r="1.3" fill="#4718AD"/><circle cx="8" cy="-2" r="1.2" fill="#4718AD"/></g></g></svg>'
 
 # Only read reviewed engine properties. Never enumerate a project's script variables.
@@ -86,12 +86,17 @@ const LIGHT_FIELDS := [
 	"global_position", "global_rotation", "light_color", "light_energy", "light_negative",
 	"light_indirect_energy", "light_volumetric_fog_energy", "light_bake_mode", "light_cull_mask",
 	"shadow_enabled", "shadow_bias", "shadow_normal_bias", "shadow_caster_mask", "shadow_opacity",
+	"editor_only", "distance_fade_enabled", "distance_fade_begin", "distance_fade_shadow", "distance_fade_length",
 ]
 const LIMITS := [
 	"Root viewport only. Settings are sampled before drawing, PNG read after drawing.",
 	"No proof of GPU synchronization, effect application or light contribution.",
 	"Light3D nodes in the root World3D only. Other worlds counted separately.",
-	"Internal nodes, server-only lights, Light2D, materials and shader parameters excluded.",
+	"Internal branches, server-only lights, Light2D, materials and shader parameters excluded.",
+	"See excluded_internal for scene or camera references omitted from internal branches.",
+	"Selected settings only. Omitted fields may still be configured.",
+	"Examples omitted: adjustment_color_correction, glow_map, Sky contents and compositor effects.",
+	"Light omissions include light_projector, light_size, light_specular, shadow_blur and area light shape and range.",
 	"Paths identify nodes within this run only. Null references mean unassigned unless noted.",
 ]
 
@@ -303,7 +308,14 @@ func _attributes(attr: CameraAttributes) -> Variant:
 
 func _lights(world: World3D, physical: bool) -> Dictionary:
 	var result := {"same_world": [], "other_world_count": 0, "unknown_world_count": 0}
-	for node in get_tree().root.find_children("*", "Light3D", true, false):
+	# find_children() also visits internal nodes. Skip each internal branch at its root.
+	var pending: Array[Node] = [get_tree().root]
+	while not pending.is_empty():
+		var node: Node = pending.pop_back()
+		for i in range(node.get_child_count() - 1, -1, -1):
+			pending.append(node.get_child(i))
+		if not node is Light3D:
+			continue
 		var light := node as Light3D
 		var owner_world := light.get_world_3d()
 		if not owner_world or not world:
@@ -341,11 +353,29 @@ func _context() -> Array:
 	return ids
 
 
+func _in_internal_branch(node: Node) -> bool:
+	while node:
+		var parent := node.get_parent()
+		if not parent:
+			break
+		if not parent.get_children().has(node):
+			return true
+		node = parent
+	return false
+
+
 func _observe() -> Dictionary:
 	var vp := get_viewport()
 	var world := vp.find_world_3d()
 	var cam := vp.get_camera_3d()
 	var scene := get_tree().current_scene
+	var excluded: Array[String] = []
+	if _in_internal_branch(scene):
+		excluded.append("scene")
+		scene = null
+	if _in_internal_branch(cam):
+		excluded.append("camera")
+		cam = null
 	var camera: Variant = null
 	if cam:
 		camera = _values(cam, ["global_position", "global_rotation", "projection", "fov", "size",
@@ -365,6 +395,7 @@ func _observe() -> Dictionary:
 		"gpu": RenderingServer.get_video_adapter_name(), "api": RenderingServer.get_video_adapter_api_version(),
 		"project": ProjectSettings.get_setting("application/config/name", ""),
 		"scene": scene.scene_file_path if scene else null,
+		"excluded_internal": excluded,
 		"project_settings_with_overrides": project,
 		"window_px": [window_size.x, window_size.y], "visible_rect_size": [rect.size.x, rect.size.y],
 		"viewport": _values(vp, VIEWPORT_FIELDS),
@@ -391,6 +422,17 @@ func _capture() -> void:
 	await RenderingServer.frame_post_draw
 	var after := _context()
 	var image := get_viewport().get_texture().get_image()
+	data.timing = _timing(request, before, after)
+	if image and not image.is_empty():
+		data.png_px = [image.get_width(), image.get_height()]
+	else:
+		data.png_px = null
+	_prepare_image(data, image)
+	_save(data, image)
+	_busy = false
+
+
+func _timing(request: Array, before: Array, after: Array) -> Dictionary:
 	var note := "Settings before draw and image after draw. Exact correspondence unverified."
 	var reasons := []
 	var labels := ["process frame", "viewport size", "scene", "camera", "world",
@@ -404,13 +446,10 @@ func _capture() -> void:
 			reasons.append(labels[i] + " changed across draw")
 	if not reasons.is_empty():
 		note = "Indeterminate: " + ", ".join(reasons)
-	data.timing = {"request_frame": request[0], "pre_draw_frame": before[0], "post_draw_frame": after[0], "note": note}
-	if image and not image.is_empty():
-		data.png_px = [image.get_width(), image.get_height()]
-	else:
-		data.png_px = null
-	_save(data, image)
-	_busy = false
+	return {
+		"request_frame": request[0], "pre_draw_frame": before[0], "post_draw_frame": after[0],
+		"status": "unverified" if reasons.is_empty() else "indeterminate", "reasons": reasons, "note": note,
+	}
 
 
 func _save(data: Dictionary, image: Image) -> void:
@@ -432,6 +471,7 @@ func _save(data: Dictionary, image: Image) -> void:
 	var png_ok := false
 	if image and not image.is_empty():
 		png_ok = _write(folder.path_join("screenshot.png"), image.save_png_to_buffer())
+	data.png_saved = png_ok
 	var json_ok := _write(folder.path_join("settings.json"), JSON.stringify(data, "  ", false, true).to_utf8_buffer())
 	var md_ok := _write(folder.path_join("summary.md"), _summary(data, png_ok, json_ok).to_utf8_buffer())
 	if png_ok and json_ok and md_ok:
@@ -447,12 +487,17 @@ func _summary(d: Dictionary, png_ok: bool, json_ok: bool) -> String:
 		"", "[All observations](settings.json)" if json_ok else "**JSON unavailable**",
 		"", d.timing.note, "", "~~~text"])
 	var c: Variant = d.camera
-	lines.append("Scene   %s" % _one_line(d.scene if d.scene else "No scene file"))
+	var excluded: Array = d.get("excluded_internal", [])
+	var scene_label := "Internal scene excluded" if "scene" in excluded else "No scene file"
+	var camera_label := "Internal camera excluded" if "camera" in excluded else "No current 3D camera"
+	lines.append("Scene   %s" % _one_line(d.scene if d.scene else scene_label))
 	lines.append("Godot   %s / %s" % [d.godot, d.os])
 	lines.append("Render  %s / %s" % [d.renderer, d.driver])
 	lines.append("GPU     %s" % d.gpu)
 	lines.append("PNG px  %s" % str(d.png_px))
-	lines.append("Camera  %s" % (_one_line(c.path) if c else "No current 3D camera"))
+	if d.has("image"):
+		lines.append(_image_summary(d))
+	lines.append("Camera  %s" % (_one_line(c.path) if c else camera_label))
 	lines.append("~~~\n\n## Configured values\n")
 	lines.append("**Renderer support and actual use are unverified.** Even an unsupported setting can show 4x or true.\n")
 	var v: Dictionary = d.viewport
@@ -460,28 +505,34 @@ func _summary(d: Dictionary, png_ok: bool, json_ok: bool) -> String:
 	lines.append("- TAA: %s · 3D scale: %s · HDR 2D: %s" % [v.get("use_taa", "?"), v.get("scaling_3d_scale", "?"), v.get("use_hdr_2d", "?")])
 	for pair in [["World", d.world_environment], ["Fallback", d.fallback_environment], ["Camera", c.environment if c else null]]:
 		var env: Variant = pair[1]
-		if env:
+		if pair[0] == "Camera" and "camera" in excluded:
+			lines.append("- Camera environment: excluded")
+		elif env:
 			lines.append("- %s: Glow %s · SSAO %s · Fog %s · Volumetric fog %s" % [pair[0], env.get("glow_enabled", "?"), env.get("ssao_enabled", "?"), env.get("fog_enabled", "?"), env.get("volumetric_fog_enabled", "?")])
 		else:
 			lines.append("- %s environment: no reference" % pair[0])
 	lines.append("\n## Light3D in the root world\n")
 	lines.append("These counts do not show which lights or shadows affected the image.\n")
+	lines.append("See `editor_only` and `distance_fade_*` in settings.json for light settings.\n")
 	lines.append("| Type | Observed | Visible in tree | Shadows enabled |")
 	lines.append("| --- | ---: | ---: | ---: |")
-	for kind in ["DirectionalLight3D", "OmniLight3D", "SpotLight3D"]:
-		var total := 0
-		var shown := 0
-		var shadows := 0
-		var unknown := false
-		for light in d.lights.same_world:
-			if light.type == kind:
-				total += 1
-				shown += int(light.visible_in_tree)
-				if not light.has("shadow_enabled"):
-					unknown = true
-				elif light.shadow_enabled:
-					shadows += 1
-		lines.append("| %s | %d | %d | %s |" % [kind, total, shown, "?" if unknown else str(shadows)])
+	var counts := {}
+	for kind in ["DirectionalLight3D", "OmniLight3D", "SpotLight3D", "AreaLight3D", "Other"]:
+		counts[kind] = {"total": 0, "shown": 0, "shadows": 0}
+	for light in d.lights.same_world:
+		var kind: String = light.type if counts.has(light.type) else "Other"
+		var row: Dictionary = counts[kind]
+		row.total += 1
+		row.shown += int(light.visible_in_tree)
+		if not light.has("shadow_enabled"):
+			row.shadows = null
+		elif row.shadows != null and light.shadow_enabled:
+			row.shadows += 1
+	for kind in counts:
+		var row: Dictionary = counts[kind]
+		if kind == "Other" and row.total == 0:
+			continue
+		lines.append("| %s | %d | %d | %s |" % [kind, row.total, row.shown, "?" if row.shadows == null else str(row.shadows)])
 	lines.append("\nOther worlds: %d · Unknown world: %d\n" % [d.lights.other_world_count, d.lights.unknown_world_count])
 	for limit in LIMITS:
 		lines.append("- " + limit)
@@ -495,3 +546,51 @@ func _one_line(text: String) -> String:
 func _msaa(value: Variant) -> String:
 	return {Viewport.MSAA_DISABLED: "Off", Viewport.MSAA_2X: "2x",
 		Viewport.MSAA_4X: "4x", Viewport.MSAA_8X: "8x"}.get(value, "?")
+
+
+func _prepare_image(data: Dictionary, image: Image) -> void:
+	var info := {"status": "unavailable", "reason": "no_image", "source_format": null, "conversion": "none"}
+	data.image = info
+	if not image or image.is_empty():
+		return
+	var fmt := image.get_format()
+	var formats := {Image.FORMAT_RGB8: "RGB8", Image.FORMAT_RGBA8: "RGBA8",
+		Image.FORMAT_RGBH: "RGBH", Image.FORMAT_RGBAH: "RGBAH", Image.FORMAT_RGBAF: "RGBAF"}
+	info.source_format = formats.get(fmt, "Godot format %d" % fmt)
+	var hdr: bool = data.viewport.get("use_hdr_2d") == true
+	var transparent: bool = data.viewport.get("transparent_bg") == true
+	var rd: bool = data.renderer in ["forward_plus", "mobile"]
+	var gl: bool = data.renderer == "gl_compatibility"
+	info.status = "indeterminate"
+	info.reason = "unverified_viewport_format"
+	if DisplayServer.has_method("window_is_hdr_output_enabled") and DisplayServer.call("window_is_hdr_output_enabled"):
+		info.reason = "hdr_display_output"
+		return
+	if not data.viewport.has("use_hdr_2d") or not data.viewport.has("transparent_bg"):
+		return
+	# HDR 2D on RenderingDevice returns linear RGB. Compatibility can report
+	# the same setting while returning display-encoded float pixels.
+	if rd and hdr and fmt == (Image.FORMAT_RGBAH if transparent else Image.FORMAT_RGBH):
+		image.linear_to_srgb()
+		# Convert explicitly so the PNG encoder retains alpha on transparent targets.
+		image.convert(Image.FORMAT_RGBA8 if transparent else Image.FORMAT_RGB8)
+		info.conversion = "linear_to_srgb"
+	elif gl and hdr and fmt == Image.FORMAT_RGBAF:
+		image.convert(Image.FORMAT_RGBA8)
+	elif not hdr and ((rd and fmt == (Image.FORMAT_RGBA8 if transparent else Image.FORMAT_RGB8))
+			or (gl and fmt == Image.FORMAT_RGBA8)):
+		pass
+	else:
+		return
+	info.status = "prepared"
+	info.reason = null
+
+
+func _image_summary(d: Dictionary) -> String:
+	var info: Dictionary = d.get("image", {})
+	if info.get("status") == "unavailable":
+		return "Image   Unavailable: no viewport image"
+	if info.get("status") != "prepared":
+		return "Image   Indeterminate: PNG colors unverified (%s)" % info.get("reason", "unknown")
+	var note := " · transparent background, appearance depends on compositing" if d.get("viewport", {}).get("transparent_bg") else ""
+	return "Image   %s · sRGB conversion: %s%s" % [info.source_format, info.conversion, note]

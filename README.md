@@ -8,7 +8,7 @@
 
 Press **F2** to save a screenshot and rendering settings in one folder. Use these records to investigate visual differences between renderers or project configurations.
 
-The F2 feature is on the `main` branch. The v0.1.2 release does not include it.
+The F2 feature is on the `main` branch (0.2.1). The v0.1.2 release does not include it.
 
 > **Using snapshots from 0.2.0?** With HDR 2D enabled, Forward+ and Mobile PNGs can look darker than the game. The light summary omits area lights. Before sharing, check for internal node paths in the JSON. See [how to read affected captures](docs/snapshot.md#captures-from-020).
 
@@ -36,6 +36,8 @@ Look in **Pictures → Renderer Sonar → your project name** by default. See th
 
 You can open these files after removing Sonar. **Configured values** describe the settings Sonar read. For example, `4x` in the summary and `viewport.msaa_3d = 2` in the JSON describe the same setting. Neither confirms that the renderer applied it. Check Godot's warnings from the same run.
 
+Before comparing two images, check the timing and image notes at the top of each summary. In 0.2.1 the JSON records `timing.status`, `image.status` and `png_saved` separately. A successful save alone cannot establish that colours or timing match the screen. PNGs target SDR viewing.
+
 ## Reference scene
 
 Open `project.godot` at the root of this repository in Godot 4.8 and run the main scene to explore seven rendering topics. It is reference material, separate from the snapshot installation path. Use its [Japanese checklist](docs/checklist_ja.md) or [English summary](docs/checklist_en_summary.md), and [view the scene across three renderers](screenshots/redesign/comparison_3renderers.png). Its unsafe `pow` toggle is off by default. Enabling it can cause flashing.
@@ -62,7 +64,7 @@ AI assisted with code, documentation, illustrations and verification under human
 
 **F2**でスクリーンショットと描画設定を同じフォルダに保存します。レンダラーやプロジェクト設定による表示の違いを調べる際に利用できます。
 
-F2撮影機能は `main` ブランチにあります。リリース版の v0.1.2 には含まれていません。
+F2撮影機能は `main` ブランチの0.2.1にあります。リリース版の v0.1.2 には含まれていません。
 
 > **0.2.0で撮影した方へ**　HDR 2Dが有効なForward+・Mobileでは、PNGが画面より暗くなることがあります。概要には面光源が載りません。共有前にJSONに内部ノードのパスが含まれていないか確認してください。[該当する記録の読み方](docs/snapshot.md#020-ja)
 
@@ -83,6 +85,8 @@ F2撮影機能は `main` ブランチにあります。リリース版の v0.1.2
 - `settings.json` — 取得した全観測値と撮影条件
 
 撤去後も通常の画像ビューアとテキストエディタで読めます。3枚目の例では、概要の3D MSAAの `4x` とJSONの `viewport.msaa_3d = 2` は同じ設定を表します。実際に適用されたかは設定値だけでは分かりません。同じ起動時のGodotの警告も確認してください。
+
+比較する前に、各概要の冒頭で撮影タイミングと画像の注意書きを確認してください。0.2.1のJSONでは `timing.status`、`image.status`、`png_saved` を分けて記録します。保存に成功しても、色やタイミングが画面と一致するとは限りません。PNGはSDR表示向けです。
 
 ## 観測シーン
 

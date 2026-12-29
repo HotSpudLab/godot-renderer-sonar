@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Snapshot 0.2.1
+
+- Corrected dark PNGs observed with HDR 2D in Forward+ and Mobile on SDR displays. Retained alpha for tested transparent HDR 2D captures. Unverified colour handling is flagged in the summary and JSON.
+- Excluded internal node branches from node observations. Included area lights and an overflow row for other light types in the summary. Recorded editor-only and distance fade settings.
+- Added separate timing status and reasons, image preparation details and PNG write status to the JSON. Existing captures are unchanged.
+- Clarified the limits of 0.2.0 captures and the vertex-colour example in both languages.
+
+### Earlier preview changes
+
 - Renamed Renderer Diagnosis Sonar to Renderer Sonar. Godot now uses the new project name for its default user-data folder. Earlier outputs remain in the old folder.
 - Added the manual F2 snapshot preview for editor-launched development runs. Each capture stores a PNG, Markdown overview and full JSON observations together.
 - Added explicit limits to the snapshot overview and guide. Sampled settings do not establish renderer support or effect application, and light counts do not establish image contribution.
